@@ -22,7 +22,8 @@ export interface NetworkGraph {
 }
 
 export interface UserProfile {
-  name: string;
+  name: string; // نام و نام خانوادگی
+  className: string; // نام کلاس (مثلاً «هفت ج»)
   avatarId: string;
   scoreOutOf20: number; // 0 to 20
   completedStages: number[];

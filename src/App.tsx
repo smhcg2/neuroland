@@ -29,12 +29,14 @@ import { MainMenu } from './components/MainMenu.tsx';
 import { TutorialModal } from './components/TutorialModal.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { ShareCardModal } from './components/ShareCardModal.tsx';
+import { submitScoreToBackend, hasSubmittedToBackend } from './utils/backend.ts';
 import { QuizModal } from './components/QuizModal.tsx';
 
 const STORAGE_KEY = 'neuroland_user_profile_v3';
 
 const DEFAULT_PROFILE: UserProfile = {
   name: '',
+  className: '',
   avatarId: 'programmer',
   scoreOutOf20: 0,
   completedStages: [],
@@ -398,10 +400,11 @@ export default function App() {
   }, [triggerFeedback]);
 
   // Start new game handler
-  const handleStartNewGame = useCallback((name: string, avatarId: string) => {
+  const handleStartNewGame = useCallback((name: string, className: string, avatarId: string) => {
     setUserProfile((prev) => ({
       ...prev,
       name,
+      className,
       avatarId,
     }));
     setIsMenuOpen(false);
@@ -427,14 +430,15 @@ export default function App() {
   }, [userProfile.completedStages, getInitialTimeForStage]);
 
   // Update profile from settings
-  const handleUpdateProfile = useCallback((name: string, avatarId: string) => {
-    setUserProfile((prev) => ({ ...prev, name, avatarId }));
+  const handleUpdateProfile = useCallback((name: string, className: string, avatarId: string) => {
+    setUserProfile((prev) => ({ ...prev, name, className, avatarId }));
   }, []);
 
   // Reset progress from settings
   const handleResetProgress = useCallback(() => {
     const freshProfile: UserProfile = {
       name: userProfile.name,
+      className: userProfile.className,
       avatarId: userProfile.avatarId,
       scoreOutOf20: 0,
       completedStages: [],
@@ -480,6 +484,25 @@ export default function App() {
 
   const hasSavedGame = Boolean(userProfile.name && userProfile.completedStages.length > 0);
 
+
+  // ارسال خودکار کارنامه به بک‌اند (گوگل‌شیت) وقتی همه ۱۰ مرحله تمام شد
+  useEffect(() => {
+    const totalStages = PRESET_SENTENCES.length;
+    if (userProfile.completedStages.length >= totalStages && !hasSubmittedToBackend()) {
+      const grade = calculateGradeOutOf20(userProfile.stageScores);
+      submitScoreToBackend({
+        session_id: userProfile.name + '-' + Date.now(),
+        name: userProfile.name,
+        className: userProfile.className || 'بدون کلاس',
+        score_out_of_20: grade.numericGrade,
+        rank_title: grade.rankTitle,
+        completed_stages: userProfile.completedStages.length,
+        highest_streak: userProfile.highestStreak || 0,
+        medals: userProfile.unlockedMedalIds?.length || 0,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userProfile.completedStages.length]);
   return (
     <div
       className="relative w-screen h-screen overflow-hidden bg-[#030712] select-none text-gray-100 font-sans"

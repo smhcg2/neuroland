@@ -10,7 +10,9 @@ import {
   Award,
   Sparkles,
   ExternalLink,
+  Send,
 } from 'lucide-react';
+import { submitScoreToTelegram, isTelegramEnabled } from '../utils/telegram.ts';
 
 interface ShareCardModalProps {
   isOpen: boolean;
@@ -20,6 +22,8 @@ interface ShareCardModalProps {
 
 export function ShareCardModal({ isOpen, onClose, userProfile }: ShareCardModalProps) {
   const [copied, setCopied] = useState(false);
+  const [playerName, setPlayerName] = useState(userProfile.name);
+  const [submitState, setSubmitState] = useState<'idle' | 'sending' | 'sent'>('idle');
 
   if (!isOpen) return null;
 
@@ -175,6 +179,57 @@ export function ShareCardModal({ isOpen, onClose, userProfile }: ShareCardModalP
             </div>
           </div>
         </div>
+
+        {/* ثبت امتیاز در تلگرام مربی */}
+        {isTelegramEnabled && (
+          <div className="border-t border-cyan-500/20 pt-3 mb-3">
+            <div className="text-[11px] font-bold text-gray-300 flex items-center gap-1.5 mb-2">
+              <Send className="w-3.5 h-3.5 text-cyan-400" />
+              ثبت امتیاز برای مربی
+            </div>
+            {submitState === 'sent' ? (
+              <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-400/50 text-emerald-200 text-xs rounded-xl p-3">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>امتیازت ثبت و ارسال شد! 🎉</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  maxLength={40}
+                  placeholder="نام خود را بنویس"
+                  className="flex-1 min-w-0 bg-slate-900/80 border border-slate-700 focus:border-cyan-400 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-gray-500 outline-none transition"
+                  aria-label="نام بازیکن"
+                />
+                <button
+                  onClick={async () => {
+                    const name = playerName.trim() || userProfile.name;
+                    setSubmitState('sending');
+                    try {
+                      await submitScoreToTelegram({
+                        name,
+                        grade: grade.formattedGrade,
+                        rankTitle: grade.rankTitle,
+                        completedStages: userProfile.completedStages.length,
+                        highestStreak: userProfile.highestStreak || 0,
+                        medals: unlockedMedals.length,
+                      });
+                      setSubmitState('sent');
+                    } catch {
+                      setSubmitState('idle');
+                    }
+                  }}
+                  disabled={submitState === 'sending'}
+                  className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-400/25 active:scale-95 transition disabled:opacity-50"
+                >
+                  {submitState === 'sending' ? 'در حال ارسال…' : 'ثبت'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="space-y-2">

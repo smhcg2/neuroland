@@ -26,7 +26,7 @@ import {
 interface MainMenuProps {
   userProfile: UserProfile;
   hasSavedGame: boolean;
-  onStartNewGame: (name: string, avatarId: string) => void;
+  onStartNewGame: (name: string, className: string, avatarId: string) => void;
   onResumeGame: () => void;
   onOpenTutorial: () => void;
   onOpenSettings: () => void;
@@ -48,6 +48,7 @@ export function MainMenu({
 
   // Form states
   const [name, setName] = useState(userProfile.name || '');
+  const [className, setClassName] = useState(userProfile.className || '');
   const [selectedAvatarId, setSelectedAvatarId] = useState(
     userProfile.avatarId || AVATAR_OPTIONS[0].id
   );
@@ -59,8 +60,13 @@ export function MainMenu({
 
   const handleGoToStep2 = () => {
     const trimmed = name.trim();
+    const trimmedClass = className.trim();
     if (!trimmed) {
-      setErrorText('لطفاً ابتدا نام یا لقب خودت رو وارد کن!');
+      setErrorText('لطفاً نام و نام خانوادگی خودت رو وارد کن!');
+      return;
+    }
+    if (!trimmedClass) {
+      setErrorText('لطفاً اسم کلاس خودت رو وارد کن! (مثلاً هفت ج)');
       return;
     }
     setErrorText('');
@@ -69,12 +75,13 @@ export function MainMenu({
 
   const handleFinishOnboarding = () => {
     const trimmed = name.trim();
-    if (!trimmed) {
+    const trimmedClass = className.trim();
+    if (!trimmed || !trimmedClass) {
       setStep(1);
-      setErrorText('لطفاً نام یا لقب خودت رو وارد کن!');
+      setErrorText('لطفاً نام و نام خانوادگی و اسم کلاس خودت رو کامل وارد کن!');
       return;
     }
-    onStartNewGame(trimmed, selectedAvatarId);
+    onStartNewGame(trimmed, trimmedClass, selectedAvatarId);
   };
 
   return (
@@ -261,21 +268,40 @@ export function MainMenu({
                   </p>
                 </div>
 
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      if (errorText) setErrorText('');
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleGoToStep2();
-                    }}
-                    placeholder="مثال: آرین، سارا، رادین، پرهام..."
-                    className="w-full bg-slate-900/90 text-white placeholder-gray-500 border-2 border-cyan-500/40 focus:border-cyan-400 rounded-2xl px-4 py-3 text-sm outline-none transition shadow-inner font-medium"
-                    autoFocus
-                  />
+                <div className="space-y-3">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (errorText) setErrorText('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleGoToStep2();
+                      }}
+                      placeholder="نام و نام خانوادگی (مثلاً: آرین محمدی)"
+                      className="w-full bg-slate-900/90 text-white placeholder-gray-500 border-2 border-cyan-500/40 focus:border-cyan-400 rounded-2xl px-4 py-3 text-sm outline-none transition shadow-inner font-medium"
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={className}
+                      onChange={(e) => {
+                        setClassName(e.target.value);
+                        if (errorText) setErrorText('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleGoToStep2();
+                      }}
+                      placeholder="اسم کلاس (مثلاً: هفت ج)"
+                      className="w-full bg-slate-900/90 text-white placeholder-gray-500 border-2 border-cyan-500/40 focus:border-cyan-400 rounded-2xl px-4 py-3 text-sm outline-none transition shadow-inner font-medium"
+                    />
+                  </div>
+
                   {errorText && (
                     <p className="text-xs text-rose-400 mt-1 font-semibold">{errorText}</p>
                   )}

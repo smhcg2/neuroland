@@ -25,7 +25,7 @@ interface SettingsModalProps {
   noiseIntensity: number;
   onChangeNoise: (noise: number) => void;
   userProfile: UserProfile;
-  onUpdateProfile: (name: string, avatarId: string) => void;
+  onUpdateProfile: (name: string, className: string, avatarId: string) => void;
   onResetProgress: () => void;
 }
 
@@ -41,6 +41,7 @@ export function SettingsModal({
   onResetProgress,
 }: SettingsModalProps) {
   const [name, setName] = useState(userProfile.name);
+  const [className, setClassName] = useState(userProfile.className || '');
   const [avatarId, setAvatarId] = useState(userProfile.avatarId);
   const [isSavedNotice, setIsSavedNotice] = useState(false);
   const [isSoundOn, setIsSoundOn] = useState(() => soundManager.isSoundEnabled());
@@ -66,8 +67,8 @@ export function SettingsModal({
   if (!isOpen) return null;
 
   const handleSaveProfile = () => {
-    if (name.trim()) {
-      onUpdateProfile(name.trim(), avatarId);
+    if (name.trim() && className.trim()) {
+      onUpdateProfile(name.trim(), className.trim(), avatarId);
       setIsSavedNotice(true);
       setTimeout(() => setIsSavedNotice(false), 2000);
     }
@@ -149,7 +150,14 @@ export function SettingsModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="نام شما"
+                placeholder="نام و نام خانوادگی"
+                className="flex-1 bg-slate-900 text-white border border-cyan-500/30 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-cyan-400"
+              />
+              <input
+                type="text"
+                value={className}
+                onChange={(e) => setClassName(e.target.value)}
+                placeholder="اسم کلاس (مثلاً هفت ج)"
                 className="flex-1 bg-slate-900 text-white border border-cyan-500/30 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-cyan-400"
               />
               <button
