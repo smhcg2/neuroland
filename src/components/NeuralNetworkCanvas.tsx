@@ -16,6 +16,7 @@ interface NeuralNetworkCanvasProps {
   noiseIntensity: number;
   streak: number;
   resetCameraTrigger?: number;
+  resetStageToken?: number;
   highlightHintNodeId?: string | null;
   onCameraIsCustomized?: (isCustom: boolean) => void;
   onGuessResult: (result: {
@@ -35,7 +36,8 @@ export function NeuralNetworkCanvas({
   noiseIntensity,
   streak,
   resetCameraTrigger,
-  highlightHintNodeId,
+    resetStageToken,
+    highlightHintNodeId,
   onCameraIsCustomized,
   onGuessResult,
   onAdvanceToNextLayer,
@@ -76,12 +78,19 @@ export function NeuralNetworkCanvas({
   const hasAnsweredLockRef = useRef(false);
 
   useEffect(() => {
-    attemptsOnLayerRef.current = 0;
-    hasAnsweredLockRef.current = false;
-    // When moving to new layer, smoothly realign camera back to track
-    isUserControlledRef.current = false;
-    onCameraIsCustomizedRef.current?.(false);
-  }, [currentStepIndex, graph.sentenceIndex]);
+      attemptsOnLayerRef.current = 0;
+      hasAnsweredLockRef.current = false;
+      // When moving to new layer, smoothly realign camera back to track
+      isUserControlledRef.current = false;
+      onCameraIsCustomizedRef.current?.(false);
+    }, [currentStepIndex, graph.sentenceIndex]);
+
+    // A manual stage reset or a timeout also clears the per-layer attempt counter,
+    // so the "first try" bonus can be earned again and stale taps are ignored.
+    useEffect(() => {
+      attemptsOnLayerRef.current = 0;
+      hasAnsweredLockRef.current = false;
+    }, [resetStageToken]);
 
   // Handle external Reset Camera button trigger
   useEffect(() => {
@@ -270,6 +279,24 @@ export function NeuralNetworkCanvas({
       return sprite;
     }
 
+    // Tracks animation frames spawned for transient effects so they can be cancelled
+    // when the stage changes or the canvas unmounts (otherwise they keep running
+    // against disposed objects and leak textures/geometries).
+    const activeFxCleanup: Array<() => void> = [];
+
+    function disposeObject3D(obj: THREE.Object3D) {
+          obj.traverse((child) => {
+            const mesh = child as THREE.Mesh;
+            if (mesh.geometry) mesh.geometry.dispose();
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const m of materials) {
+              const textured = m as THREE.Material & { map?: THREE.Texture | null };
+              if (textured.map) textured.map.dispose();
+              textured.dispose();
+            }
+          });
+        }
+
     function spawnFloatingScoreText(worldPos: THREE.Vector3, text: string, color: string = '#fbbf24') {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
@@ -302,19 +329,28 @@ export function NeuralNetworkCanvas({
       fxGroup.add(sprite);
 
       const startTime = performance.now();
+      let rafId = 0;
+      let cleaned = false;
+      const finish = () => {
+        if (cleaned) return;
+        cleaned = true;
+        cancelAnimationFrame(rafId);
+        fxGroup.remove(sprite);
+        texture.dispose();
+        sprite.material.dispose();
+      };
       const animateFloat = () => {
         const elapsed = (performance.now() - startTime) / 1000;
         sprite.position.y += 0.04;
         sprite.material.opacity = Math.max(0, 1 - elapsed * 1.2);
         if (elapsed < 1.0) {
-          requestAnimationFrame(animateFloat);
+          rafId = requestAnimationFrame(animateFloat);
         } else {
-          fxGroup.remove(sprite);
-          texture.dispose();
-          sprite.material.dispose();
+          finish();
         }
       };
-      requestAnimationFrame(animateFloat);
+      rafId = requestAnimationFrame(animateFloat);
+      activeFxCleanup.push(finish);
     }
 
     function spawnCelebrationBurst(worldPos: THREE.Vector3) {
@@ -351,6 +387,16 @@ export function NeuralNetworkCanvas({
       fxGroup.add(points);
 
       const start = performance.now();
+      let rafId = 0;
+      let cleaned = false;
+      const finish = () => {
+        if (cleaned) return;
+        cleaned = true;
+        cancelAnimationFrame(rafId);
+        fxGroup.remove(points);
+        pGeo.dispose();
+        pMat.dispose();
+      };
       const animateBurst = () => {
         const elapsed = (performance.now() - start) / 1000;
         const positions = pGeo.attributes.position.array as Float32Array;
@@ -363,14 +409,84 @@ export function NeuralNetworkCanvas({
         pMat.opacity = Math.max(0, 1 - elapsed * 1.5);
 
         if (elapsed < 0.8) {
-          requestAnimationFrame(animateBurst);
+          rafId = requestAnimationFrame(animateBurst);
         } else {
-          fxGroup.remove(points);
-          pGeo.dispose();
-          pMat.dispose();
+          finish();
         }
       };
-      requestAnimationFrame(animateBurst);
+      rafId = requestAnimationFrame(animateBurst);
+      activeFxCleanup.push(finish);
+    }
+
+    /**
+     * Expanding ring at the tapped node, removed when the animation ends or the
+     * stage is reset/unmounted.
+     */
+    function spawnAuraRing(worldPos: THREE.Vector3) {
+      const auraGeo = new THREE.RingGeometry(0.8, 1.4, 32);
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+      });
+      const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+      auraMesh.position.copy(worldPos);
+      auraMesh.position.z += 0.2;
+      pulseGroup.add(auraMesh);
+
+      const start = performance.now();
+      const duration = 550;
+      let rafId = 0;
+      let cleaned = false;
+      const finish = () => {
+        if (cleaned) return;
+        cleaned = true;
+        cancelAnimationFrame(rafId);
+        pulseGroup.remove(auraMesh);
+        auraGeo.dispose();
+        auraMat.dispose();
+      };
+      const animate = () => {
+        const p = Math.min((performance.now() - start) / duration, 1.0);
+        const currentScale = 1.0 + p * 2.2;
+        auraMesh.scale.set(currentScale, currentScale, currentScale);
+        auraMat.opacity = Math.max(0, 0.9 * (1.0 - p));
+        if (p < 1.0 && pulseGroup.children.includes(auraMesh)) {
+          rafId = requestAnimationFrame(animate);
+        } else {
+          finish();
+        }
+      };
+      rafId = requestAnimationFrame(animate);
+      activeFxCleanup.push(finish);
+    }
+
+    /**
+     * Short positional shake for a wrong guess; cancellable on stage reset/unmount.
+     */
+    function shakeMesh(mesh: THREE.Mesh) {
+      const origX = mesh.position.x;
+      let shakeFrames = 0;
+      let rafId = 0;
+      let cleaned = false;
+      const finish = () => {
+        if (cleaned) return;
+        cleaned = true;
+        cancelAnimationFrame(rafId);
+        mesh.position.x = origX;
+      };
+      const animate = () => {
+        shakeFrames++;
+        mesh.position.x = origX + Math.sin(shakeFrames * 1.5) * 0.35;
+        if (shakeFrames < 16) {
+          rafId = requestAnimationFrame(animate);
+        } else {
+          finish();
+        }
+      };
+      rafId = requestAnimationFrame(animate);
+      activeFxCleanup.push(finish);
     }
 
     // 9. Reconstruct Graph
@@ -521,34 +637,7 @@ export function NeuralNetworkCanvas({
         }
 
         // Localized victory aura ripple at tapped node (does not fly to next secret word)
-        const auraGeo = new THREE.RingGeometry(0.8, 1.4, 32);
-        const auraMat = new THREE.MeshBasicMaterial({
-          color: 0x10b981,
-          transparent: true,
-          opacity: 0.9,
-          side: THREE.DoubleSide,
-        });
-        const auraMesh = new THREE.Mesh(auraGeo, auraMat);
-        auraMesh.position.copy(tappedMesh.position);
-        auraMesh.position.z += 0.2;
-        pulseGroup.add(auraMesh);
-
-        const startP = performance.now();
-        const duration = 550;
-        const animateP = () => {
-          const p = Math.min((performance.now() - startP) / duration, 1.0);
-          const currentScale = 1.0 + p * 2.2;
-          auraMesh.scale.set(currentScale, currentScale, currentScale);
-          auraMat.opacity = Math.max(0, 0.9 * (1.0 - p));
-          if (p < 1.0 && pulseGroup.children.includes(auraMesh)) {
-            requestAnimationFrame(animateP);
-          } else {
-            pulseGroup.remove(auraMesh);
-            auraGeo.dispose();
-            auraMat.dispose();
-          }
-        };
-        requestAnimationFrame(animateP);
+                spawnAuraRing(tappedMesh.position);
 
         setTimeout(() => {
           if (onAdvanceCallbackRef.current) {
@@ -557,18 +646,7 @@ export function NeuralNetworkCanvas({
         }, 850);
       } else {
         spawnFloatingScoreText(tappedMesh.position, '❌ دوباره تلاش کن', '#f87171');
-        const origX = tappedMesh.position.x;
-        let shakeFrames = 0;
-        const animateShake = () => {
-          shakeFrames++;
-          tappedMesh.position.x = origX + Math.sin(shakeFrames * 1.5) * 0.35;
-          if (shakeFrames < 16) {
-            requestAnimationFrame(animateShake);
-          } else {
-            tappedMesh.position.x = origX;
-          }
-        };
-        animateShake();
+                shakeMesh(tappedMesh);
 
         if (matchingSprite) {
           drawNodeLabel(matchingSprite.userData.canvas, `${nodeData.word} (${Math.round(nodeData.probability * 100)}%)`, 'wrong');
@@ -672,7 +750,15 @@ export function NeuralNetworkCanvas({
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerup', onPointerUp);
 
-      sphereGeo.dispose();
+            // Cancel transient FX animations still running and free their GPU resources
+            activeFxCleanup.forEach((fn) => fn());
+            activeFxCleanup.length = 0;
+            fxGroup.children.forEach((child) => disposeObject3D(child));
+            fxGroup.clear();
+            pulseGroup.children.forEach((child) => disposeObject3D(child));
+            pulseGroup.clear();
+
+            sphereGeo.dispose();
       starGeo.dispose();
       starMat.dispose();
 

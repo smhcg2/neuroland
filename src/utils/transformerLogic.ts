@@ -107,6 +107,26 @@ export function calculateGameCameraTarget(
 }
 
 /**
+ * Picks three distinct distractor words for a layer, guaranteed not to include
+ * the correct word and guaranteed not to repeat within the same layer.
+ * The selection is deterministic (seeded) so a given sentence always produces
+ * the same network.
+ */
+function pickLayerDistractors(
+  correctWord: string,
+  distractorWords: string[],
+  rand: () => number
+): string[] {
+  const pool = distractorWords.filter((word) => word !== correctWord);
+  // Deterministic Fisher-Yates shuffle
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 3);
+}
+
+/**
  * Generates the full layer structure for the neural network token stream.
  */
 export function generateLayerGraph(
@@ -119,7 +139,6 @@ export function generateLayerGraph(
   const numLayers = tokens.length;
   const layerSpacing = 12;
   const startX = -((numLayers - 1) * layerSpacing) / 2;
-  const nodesPerLayer = 4;
 
   const layers: NetworkNodeData[][] = [];
   const targetPath: NetworkNodeData[] = [];
@@ -128,16 +147,15 @@ export function generateLayerGraph(
     const layerNodes: NetworkNodeData[] = [];
     const correctWord = tokens[l];
     const isFirstLayer = l === 0;
-    const nodesCount = isFirstLayer ? 1 : 4;
+    // Layer 0 is the prompt (1 neuron); every later layer has 1 target + 3 distractors.
+    const distractors = isFirstLayer ? [] : pickLayerDistractors(correctWord, distractorWords, rand);
+    const nodesCount = isFirstLayer ? 1 : distractors.length + 1;
 
-    // For layer 0: single prompt neuron at center. For layer > 0: 4 choices with 1 target.
     const targetNodeIdx = isFirstLayer ? 0 : Math.floor(rand() * nodesCount);
 
     for (let n = 0; n < nodesCount; n++) {
       const isTarget = isFirstLayer ? true : n === targetNodeIdx;
-      const word = isTarget
-        ? correctWord
-        : distractorWords[(l * 5 + n + sentenceIndex) % distractorWords.length];
+      const word = isTarget ? correctWord : distractors[n - 1];
 
       const posX = startX + l * layerSpacing;
       // If single node, center at Y=0. Otherwise spread vertically: +4.6, +1.5, -1.5, -4.6

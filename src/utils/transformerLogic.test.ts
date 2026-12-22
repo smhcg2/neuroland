@@ -91,3 +91,42 @@ test('generateLayerGraph creates exactly 1 prompt neuron in layer 0 and 4 in sub
   assert.equal(graph.layers[1].length, 4);
   assert.equal(graph.layers[2].length, 4);
 });
+
+test('generateLayerGraph never repeats the correct word as a distractor in the same layer', () => {
+  // Bank deliberately contains words that appear in the sentences (e.g. امید/لبخند).
+  const bank = ['امید', 'لبخند', 'شادی', 'صبر', 'تلاش', 'آرامش', 'زندگی', 'آینده'];
+  const sentences = [
+    'امید همیشه در قلب ماست',
+    'لبخند تو دنیای دیگران را میسازد',
+    'زندگی بدون امید هیچ معنایی ندارد',
+    'صبر کلید حل همه مشکلات است',
+  ];
+  for (const sentence of sentences) {
+    const tokens = tokenizeSentence(sentence);
+    const graph = generateLayerGraph(tokens, bank, 0);
+    assert.equal(graph.layers[0].length, 1);
+    graph.layers.forEach((layer, l) => {
+      if (l === 0) return;
+      assert.equal(layer.length, 4, `expected 4 neurons in layer ${l} of: ${sentence}`);
+      const targets = layer.filter((n) => n.isTarget);
+      assert.equal(targets.length, 1, `expected one target in layer ${l} of: ${sentence}`);
+      assert.equal(targets[0].word, tokens[l], `target word mismatch in layer ${l} of: ${sentence}`);
+      const distractors = layer.filter((n) => !n.isTarget).map((n) => n.word);
+      assert.equal(new Set(distractors).size, 3, `duplicate distractor in layer ${l} of: ${sentence}`);
+      assert.ok(
+        !distractors.includes(tokens[l]),
+        `correct word used as distractor in layer ${l} of: ${sentence}`
+      );
+    });
+  }
+});
+
+test('generateLayerGraph is deterministic for the same sentence and seed', () => {
+  const tokens = tokenizeSentence('دنیا ارزش غصه خوردن ندارد');
+  const a = generateLayerGraph(tokens, ['امید', 'لبخند', 'شادی', 'صبر'], 2, 777);
+  const b = generateLayerGraph(tokens, ['امید', 'لبخند', 'شادی', 'صبر'], 2, 777);
+  assert.deepEqual(
+    a.layers.map((layer) => layer.map((n) => `${n.id}:${n.word}:${n.isTarget}`)),
+    b.layers.map((layer) => layer.map((n) => `${n.id}:${n.word}:${n.isTarget}`))
+  );
+});

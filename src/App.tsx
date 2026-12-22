@@ -136,6 +136,9 @@ export default function App() {
   const [isCameraCustomized, setIsCameraCustomized] = useState<boolean>(false);
   const [highlightHintNodeId, setHighlightHintNodeId] = useState<string | null>(null);
   const [strugglingAttempts, setStrugglingAttempts] = useState<number>(0);
+  // Increments whenever the current stage is reset (manual or timeout) so the 3D
+  // canvas clears its per-layer attempt counter and anti-double-tap lock.
+  const [resetStageToken, setResetStageToken] = useState<number>(0);
 
   // Track attempts on current stage to calculate 0 to 2.0 stage score
   const stageAttemptsRef = useRef<{ total: number; mistakes: number }>({ total: 0, mistakes: 0 });
@@ -286,6 +289,7 @@ export default function App() {
           triggerFeedback('⏳ زمان به پایان رسید! کلمه را دوباره پیدا کن', 'warning');
           setCurrentStepIndex(1);
           setStrugglingAttempts((s) => s + 1);
+          setResetStageToken((t) => t + 1);
           return getInitialTimeForStage(currentSentenceIdx);
         }
         const nextTime = prev - 1;
@@ -435,6 +439,7 @@ export default function App() {
     setHighlightHintNodeId(null);
     setTimeRemaining(getInitialTimeForStage(currentSentenceIdx));
     stageAttemptsRef.current = { total: 0, mistakes: 0 };
+    setResetStageToken((t) => t + 1);
     triggerFeedback('مرحله بازنشانی شد. کلمه دوم را حدس بزن!', 'success');
   }, [currentSentenceIdx, getInitialTimeForStage, triggerFeedback]);
 
@@ -604,6 +609,7 @@ export default function App() {
         onCameraIsCustomized={setIsCameraCustomized}
         onGuessResult={handleGuessResult}
         onAdvanceToNextLayer={handleAdvanceToNextLayer}
+        resetStageToken={resetStageToken}
       />
 
       {/* Hologram Scanline Effect */}
