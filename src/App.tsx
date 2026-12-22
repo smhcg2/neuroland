@@ -29,7 +29,7 @@ import { MainMenu } from './components/MainMenu.tsx';
 import { TutorialModal } from './components/TutorialModal.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { ShareCardModal } from './components/ShareCardModal.tsx';
-import { submitScoreToBackend, hasSubmittedToBackend } from './utils/backend.ts';
+import { getBestSubmission, setBestSubmission, submitScoreToBackend, shouldSubmitBestScore } from './utils/backend.ts';
 import { QuizModal } from './components/QuizModal.tsx';
 
 const STORAGE_KEY = 'neuroland_user_profile_v3';
@@ -572,24 +572,52 @@ export default function App() {
   const hasSavedGame = Boolean(userProfile.name && userProfile.completedStages.length > 0);
 
 
-  // ارسال خودکار کارنامه به بک‌اند (گوگل‌شیت) وقتی همه ۱۰ مرحله تمام شد
+  // ارسال بهترین نمره به بک‌اند: اگر بازیکن دوباره بازی کرد و نمرهٔ بالاتری
+  // گرفت، نمرهٔ جدید فرستاده می‌شود تا بک‌اند ردیف را به بالاترین نمره ارتقا دهد.
   useEffect(() => {
     const totalStages = TOTAL_REAL_STAGES;
-    if (userProfile.completedStages.length >= totalStages && !hasSubmittedToBackend()) {
-      const grade = calculateGradeOutOf20(userProfile.stageScores);
-      submitScoreToBackend({
-        session_id: userProfile.name + '-' + Date.now(),
-        name: userProfile.name,
-        className: userProfile.className || 'بدون کلاس',
-        score_out_of_20: grade.numericGrade,
-        rank_title: grade.rankTitle,
-        completed_stages: userProfile.completedStages.length,
-        highest_streak: userProfile.highestStreak || 0,
-        medals: userProfile.unlockedMedalIds?.length || 0,
-      });
+    if (userProfile.completedStages.length < totalStages) return;
+
+    const grade = calculateGradeOutOf20(userProfile.stageScores);
+    const className = userProfile.className || 'بدون کلاس';
+    const best = getBestSubmission();
+
+    if (
+      !shouldSubmitBestScore(
+        { name: userProfile.name, className, score: grade.numericGrade },
+        best
+      )
+    ) {
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userProfile.completedStages.length]);
+
+    submitScoreToBackend({
+      session_id: userProfile.name + '-' + Date.now(),
+      name: userProfile.name,
+      className,
+      score_out_of_20: grade.numericGrade,
+      rank_title: grade.rankTitle,
+      completed_stages: userProfile.completedStages.length,
+      highest_streak: userProfile.highestStreak || 0,
+      medals: userProfile.unlockedMedalIds?.length || 0,
+    }).then((ok) => {
+      if (ok) {
+        setBestSubmission({
+          name: userProfile.name,
+          className,
+          score: grade.numericGrade,
+          submittedAt: new Date().toISOString(),
+        });
+      }
+    });
+  }, [
+    userProfile.completedStages.length,
+    userProfile.scoreOutOf20,
+    userProfile.name,
+    userProfile.className,
+    userProfile.highestStreak,
+    userProfile.unlockedMedalIds?.length,
+  ]);
   return (
     <div
       className="relative w-screen h-screen overflow-hidden bg-[#030712] select-none text-gray-100 font-sans"
