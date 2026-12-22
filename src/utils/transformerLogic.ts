@@ -25,10 +25,11 @@ export interface UserProfile {
   name: string;
   avatarId: string;
   scoreOutOf20: number; // 0 to 20
-  completedStages: number[];
-  stageScores: Record<number, number>; // stageIndex -> score (0 to 2)
+  completedStages: number[]; // real stage indices 1..10
+  stageScores: Record<number, number>; // real stageIndex (1..10) -> score (0 to 2)
   highestStreak: number;
   unlockedMedalIds: string[];
+  introCompleted: boolean; // whether the intro tutorial stage (stage 0) has been finished
 }
 
 /**

@@ -71,9 +71,13 @@ export function NeuralNetworkCanvas({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
   const attemptsOnLayerRef = useRef(0);
+  // Anti double-tap lock: once a correct guess is registered on the current layer,
+  // all further taps are ignored until the game actually advances to the next layer.
+  const hasAnsweredLockRef = useRef(false);
 
   useEffect(() => {
     attemptsOnLayerRef.current = 0;
+    hasAnsweredLockRef.current = false;
     // When moving to new layer, smoothly realign camera back to track
     isUserControlledRef.current = false;
     onCameraIsCustomizedRef.current?.(false);
@@ -482,6 +486,9 @@ export function NeuralNetworkCanvas({
 
       const curStep = currentStepRef.current;
       if (nodeData.layer !== curStep) return;
+      // Ignore taps while the current layer has already been answered correctly
+      // (prevents the queued advance callbacks from skipping several layers at once)
+      if (hasAnsweredLockRef.current) return;
 
       const result = evaluateInGameGuess(nodeData, streakRef.current, attemptsOnLayerRef.current);
       attemptsOnLayerRef.current += 1;
@@ -498,6 +505,8 @@ export function NeuralNetworkCanvas({
       ) as THREE.Sprite | undefined;
 
       if (result.isCorrect) {
+        // Lock immediately: any extra taps before the layer switch must not register
+        hasAnsweredLockRef.current = true;
         spawnCelebrationBurst(tappedMesh.position);
         spawnFloatingScoreText(tappedMesh.position, `+${result.pointsEarned} XP ⭐`, '#34d399');
 
