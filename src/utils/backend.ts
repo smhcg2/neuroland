@@ -8,7 +8,7 @@
 // برای فعال‌سازی ارسال واقعی، کد بک‌اند را در Apps Script بگذارید
 // و آدرس Web App را در اینجا قرار دهید.
 export const BACKEND_CONFIG = {
-  apiUrl: 'https://script.google.com/macros/s/AKfycbzZRzN5stO1-bpHiueKxgXduYt5p-rLlwoxOoYCeaVEl2hw0OyCEuDex5_ZF4yuw9JL/exec',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbxGwqJxajYOYoxVenkdlZSiehXuou2U0nTJP4TLOzvo7qKoAz31GBzXCBTVd8ydnXKT/exec',
   enabled: true,
   storageKey: 'transformer_backend_sent_v1',
 };
