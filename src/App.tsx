@@ -569,7 +569,7 @@ export default function App() {
 
   // ارسال خودکار کارنامه به بک‌اند (گوگل‌شیت) وقتی همه ۱۰ مرحله تمام شد
   useEffect(() => {
-    const totalStages = PRESET_SENTENCES.length;
+    const totalStages = TOTAL_REAL_STAGES;
     if (userProfile.completedStages.length >= totalStages && !hasSubmittedToBackend()) {
       const grade = calculateGradeOutOf20(userProfile.stageScores);
       submitScoreToBackend({
