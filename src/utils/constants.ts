@@ -13,8 +13,9 @@ export const THEMES: ThemeColor[] = [
   { id: 'violet', name: 'نئون بنفش', hex: 0xa855f7, cssColor: '#a855f7', activeHex: 0xc084fc },
 ];
 
-// 10 Distinct Theme Colors for each of the 10 game stages (shifts color per stage)
+// 11 Theme Colors: index 0 = intro tutorial stage, indices 1-10 = the 10 real game stages
 export const STAGE_THEMES: ThemeColor[] = [
+  { id: 'stage-0-tutorial', name: 'بنفش آموزش', hex: 0xa855f7, cssColor: '#a855f7', activeHex: 0xc084fc },
   { id: 'stage-1', name: 'سایبر بلو', hex: 0x00f3ff, cssColor: '#00f3ff', activeHex: 0x38bdf8 },
   { id: 'stage-2', name: 'فیروزه‌ای دریایی', hex: 0x06b6d4, cssColor: '#06b6d4', activeHex: 0x22d3ee },
   { id: 'stage-3', name: 'ماتریکس سبز', hex: 0x10b981, cssColor: '#10b981', activeHex: 0x34d399 },
@@ -179,8 +180,11 @@ export const ALL_SENTENCES: string[] = [
   "زندگی هدیهای ارزشمند و تکرارنشدنی از سوی پروردگار است؛ با عشق ورزیدن، یاد گرفتن، تلاش کردن و شاد زیستن، بهترین استفاده را از این هدیه الهی ببر.",
 ];
 
-// Buckets mapping 10 stages to progressive difficulty sets
+// Buckets mapping the intro tutorial stage (index 0) + 10 real stages to progressive difficulty sets
+export const TUTORIAL_STAGE_SENTENCE = 'تو میتوانی نابغه شوی';
+
 export const STAGE_SENTENCE_BUCKETS: string[][] = [
+  [TUTORIAL_STAGE_SENTENCE],     // Stage 0: fixed ultra-simple teaching sentence
   ALL_SENTENCES.slice(0, 16),    // Stage 1 (easiest)
   ALL_SENTENCES.slice(16, 31),   // Stage 2
   ALL_SENTENCES.slice(31, 46),   // Stage 3
@@ -193,8 +197,29 @@ export const STAGE_SENTENCE_BUCKETS: string[][] = [
   ALL_SENTENCES.slice(117),      // Stage 10 (hardest)
 ];
 
+// Number of real (graded) stages — the intro tutorial stage 0 is NOT counted
+export const TOTAL_REAL_STAGES = 10;
+
+// Spoiler-free titles shown in the stage selector instead of sentence words
+export const STAGE_TITLES: string[] = [
+  'شروع ماجراجویی',
+  'پا به پای شبکه',
+  'مسیر احتمالات',
+  'لایه‌های عمیق‌تر',
+  'نیمه راه نبوغ',
+  'چالش تایمر',
+  'جمله‌های پیچیده',
+  'ماراتن توکن‌ها',
+  'آستانه استادی',
+  'قهرمان ترنسفورمر',
+];
+
+// Title of the intro tutorial stage (stage 0)
+export const INTRO_STAGE_TITLE = 'آموزش گام‌به‌گام';
+
 /**
- * Returns a randomized sentence for a specific stage from its difficulty bucket
+ * Returns a randomized sentence for a specific stage from its difficulty bucket.
+ * Stage 0 (intro tutorial) always returns the fixed teaching sentence.
  */
 export function getRandomSentenceForStage(stageIndex: number): string {
   const safeIdx = Math.max(0, Math.min(stageIndex, STAGE_SENTENCE_BUCKETS.length - 1));

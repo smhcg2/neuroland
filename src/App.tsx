@@ -5,7 +5,6 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  PRESET_SENTENCES,
   DISTRACTOR_WORDS,
   THEMES,
   ThemeColor,
@@ -13,6 +12,7 @@ import {
   getRandomSentenceForStage,
   STAGE_THEMES,
   TUTORIAL_QUIZZES,
+  TOTAL_REAL_STAGES,
   QuizQuestion,
 } from './utils/constants.ts';
 import {
@@ -43,7 +43,43 @@ const DEFAULT_PROFILE: UserProfile = {
   stageScores: {},
   highestStreak: 0,
   unlockedMedalIds: [],
+  introCompleted: false,
 };
+
+/**
+ * Converts a legacy (pre-tutorial) saved profile to the new stage indexing:
+ * old real stages were 0..9, new real stages are 1..10 (0 is now the intro tutorial).
+ */
+function migrateLegacyProfile(parsed: Record<string, unknown>): UserProfile {
+  const base = { ...DEFAULT_PROFILE, ...parsed } as UserProfile;
+  if (parsed.introCompleted === undefined) {
+    base.introCompleted = (base.completedStages?.length || 0) > 0;
+    base.completedStages = (base.completedStages || []).map((s) => s + 1);
+    const shiftedScores: Record<number, number> = {};
+    Object.entries(base.stageScores || {}).forEach(([k, v]) => {
+      shiftedScores[Number(k) + 1] = Number(v);
+    });
+    base.stageScores = shiftedScores;
+  }
+  return base;
+}
+
+// Friendly teaching messages shown during the intro tutorial stage (stage 0)
+const INTRO_WELCOME_MESSAGE =
+  '👋 مرحله آموزشی: به نورون‌های درخشان نگاه کن و روی کلمه درست ضربه بزن تا جمله ساخته شود!';
+const INTRO_WRONG_MESSAGE =
+  '❌ این نورون کلمه درستی نبود (احتمالش کم است). نورون درخشان دیگری را امتحان کن!';
+
+function getIntroCoachFeedback(answeredLayer: number): string {
+  switch (answeredLayer) {
+    case 1:
+      return '🎉 آفرین! با لمس نورون درست، توکن بعدی به جمله اضافه شد. حالا سراغ نورون بعدی برو!';
+    case 2:
+      return '🧠 عالی! شبکه بر اساس کلمه‌های قبلی، محتمل‌ترین کلمه بعدی را انتخاب می‌کند — دقیقاً مثل هوش مصنوعی!';
+    default:
+      return '🚀 فوق‌العاده! جمله آموزشی کامل شد!';
+  }
+}
 
 export default function App() {
   // Load saved profile from localStorage
@@ -52,7 +88,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return { ...DEFAULT_PROFILE, ...parsed };
+        return migrateLegacyProfile(parsed);
       }
     } catch {
       // Ignore parse errors
@@ -68,13 +104,13 @@ export default function App() {
 
   // Helper for progressive countdown timer in higher stages (stages 6-10)
   const getInitialTimeForStage = useCallback((stageIdx: number): number | null => {
-    if (stageIdx < 5) return null; // Stages 1 to 5 are relaxed and untimed
+    if (stageIdx < 6) return null; // Intro tutorial + stages 1 to 5 are relaxed and untimed
     switch (stageIdx) {
-      case 5: return 28; // Stage 6
-      case 6: return 25; // Stage 7
-      case 7: return 22; // Stage 8
-      case 8: return 20; // Stage 9
-      case 9: return 18; // Stage 10
+      case 6: return 28; // Stage 6
+      case 7: return 25; // Stage 7
+      case 8: return 22; // Stage 8
+      case 9: return 20; // Stage 9
+      case 10: return 18; // Stage 10
       default: return 20;
     }
   }, []);
@@ -132,15 +168,22 @@ export default function App() {
   }, [currentSentenceIdx, getInitialTimeForStage]);
 
   // Show temporary feedback toast in 3D scene
-  const triggerFeedback = useCallback((text: string, type: 'success' | 'warning') => {
+  const triggerFeedback = useCallback((text: string, type: 'success' | 'warning', durationMs: number = 2500) => {
     setFeedbackText(text);
     setFeedbackType(type);
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     feedbackTimerRef.current = setTimeout(() => {
       setFeedbackText(null);
       setFeedbackType(null);
-    }, 2500);
+    }, durationMs);
   }, []);
+
+  // Welcoming teaching message whenever the player enters the intro tutorial stage
+  useEffect(() => {
+    if (currentSentenceIdx === 0) {
+      triggerFeedback(INTRO_WELCOME_MESSAGE, 'warning', 4500);
+    }
+  }, [currentSentenceIdx, triggerFeedback]);
 
   // Medal unlocking checker
   const checkMedals = useCallback(
@@ -156,8 +199,8 @@ export default function App() {
         if (completedStages.length >= 5) {
           unlocked.add('halfway');
         }
-        // 3. Master medal (all 10)
-        if (completedStages.length >= PRESET_SENTENCES.length) {
+        // 3. Master medal (all 10 real stages)
+        if (completedStages.length >= TOTAL_REAL_STAGES) {
           unlocked.add('master');
         }
         // 4. Combo King (5 streak)
@@ -183,9 +226,16 @@ export default function App() {
     []
   );
 
+  // Record intro tutorial completion (does not count towards the 0-20 grade)
+  const markIntroCompleted = useCallback(() => {
+    setUserProfile((prev) => (prev.introCompleted ? prev : { ...prev, introCompleted: true }));
+  }, []);
+
   // Helper to record stage completion and grade out of 20
   const completeCurrentStage = useCallback(
     (stageIdx: number) => {
+      // The intro tutorial stage (0) never awards grade points
+      if (stageIdx <= 0) return;
       const mistakes = stageAttemptsRef.current.mistakes;
       const stageScore = Math.max(0.5, Number((2.0 - mistakes * 0.3).toFixed(1)));
 
@@ -213,9 +263,13 @@ export default function App() {
   useEffect(() => {
     if (currentStepIndex >= graph.totalLayers && graph.totalLayers > 0) {
       soundManager.playVictory();
-      completeCurrentStage(currentSentenceIdx);
+      if (currentSentenceIdx > 0) {
+        completeCurrentStage(currentSentenceIdx);
+      } else {
+        markIntroCompleted();
+      }
     }
-  }, [currentStepIndex, graph.totalLayers, currentSentenceIdx, completeCurrentStage]);
+  }, [currentStepIndex, graph.totalLayers, currentSentenceIdx, completeCurrentStage, markIntroCompleted]);
 
   // Progressive countdown timer for stages 6-10
   useEffect(() => {
@@ -280,7 +334,12 @@ export default function App() {
         });
         setStrugglingAttempts(0);
         setHighlightHintNodeId(null);
-        triggerFeedback(result.feedbackText, 'success');
+        if (currentSentenceIdx === 0) {
+          // Intro tutorial: replace the generic XP toast with step-by-step coaching
+          triggerFeedback(getIntroCoachFeedback(currentStepIndex), 'success', 4000);
+        } else {
+          triggerFeedback(result.feedbackText, 'success');
+        }
 
         // Check streak medals
         checkMedals(result.newStreak, userProfile.completedStages, userProfile.stageScores);
@@ -300,7 +359,11 @@ export default function App() {
           }
         }
 
-        triggerFeedback(result.feedbackText, 'warning');
+        if (currentSentenceIdx === 0) {
+          triggerFeedback(INTRO_WRONG_MESSAGE, 'warning', 4000);
+        } else {
+          triggerFeedback(result.feedbackText, 'warning');
+        }
       }
     },
     [
@@ -322,7 +385,10 @@ export default function App() {
       const next = prev + 1;
       if (next >= graph.totalLayers) {
         soundManager.playVictory();
-        completeCurrentStage(currentSentenceIdx);
+        // Intro tutorial completion is recorded separately (no grade points)
+        if (currentSentenceIdx > 0) {
+          completeCurrentStage(currentSentenceIdx);
+        }
       }
       return next;
     });
@@ -332,22 +398,24 @@ export default function App() {
   const proceedToStage = useCallback((nextIdx: number) => {
     setCurrentSentenceIdx(nextIdx);
     setCurrentSentence(getRandomSentenceForStage(nextIdx));
-    setTheme(STAGE_THEMES[nextIdx % STAGE_THEMES.length] || THEMES[0]);
+    setTheme(STAGE_THEMES[nextIdx] || THEMES[0]);
     soundManager.playNextStage();
     triggerFeedback('🎉 مرحله جدید آغاز شد! آماده انتخاب توکن بعدی شو', 'success');
   }, [triggerFeedback]);
 
-  // Next stage (with tutorial checkpoint quizzes every 3 stages)
+  // Next stage (with checkpoint quizzes after real stages 3, 6 and 9)
   const handleNextStage = useCallback(() => {
-    completeCurrentStage(currentSentenceIdx);
-    setScore((prev) => prev + 250);
+    if (currentSentenceIdx > 0) {
+      completeCurrentStage(currentSentenceIdx);
+      setScore((prev) => prev + 250);
+    }
 
-    // Check if checkpoint quiz exists for this stage (after stage 3, 6, 9)
-    const quiz = TUTORIAL_QUIZZES[currentSentenceIdx];
+    // Check if checkpoint quiz exists for the stage just completed (after stage 3, 6, 9)
+    const quiz = TUTORIAL_QUIZZES.find((q) => q.afterStage === currentSentenceIdx);
     if (quiz) {
       setActiveQuiz(quiz);
     } else {
-      const nextStage = (currentSentenceIdx + 1) % 10;
+      const nextStage = (currentSentenceIdx % TOTAL_REAL_STAGES) + 1;
       proceedToStage(nextStage);
     }
   }, [completeCurrentStage, currentSentenceIdx, proceedToStage]);
@@ -356,7 +424,7 @@ export default function App() {
   const handleQuizComplete = useCallback((earnedXp: number) => {
     setScore((prev) => prev + earnedXp);
     setActiveQuiz(null);
-    const nextStage = (currentSentenceIdx + 1) % 10;
+    const nextStage = (currentSentenceIdx % TOTAL_REAL_STAGES) + 1;
     proceedToStage(nextStage);
   }, [currentSentenceIdx, proceedToStage]);
 
@@ -374,7 +442,7 @@ export default function App() {
   const handleSelectSentence = useCallback((idx: number) => {
     setCurrentSentenceIdx(idx);
     setCurrentSentence(getRandomSentenceForStage(idx));
-    setTheme(STAGE_THEMES[idx % STAGE_THEMES.length] || THEMES[0]);
+    setTheme(STAGE_THEMES[idx] || THEMES[0]);
   }, []);
 
   // Hint button: reveals helpful context and temporarily highlights target node
@@ -399,7 +467,7 @@ export default function App() {
     triggerFeedback('🎥 زاویه دید (Viewport) به حالت پیش‌فرض بازنشانی شد', 'success');
   }, [triggerFeedback]);
 
-  // Start new game handler
+  // Start new game handler (always begins with the intro tutorial stage 0)
   const handleStartNewGame = useCallback((name: string, className: string, avatarId: string) => {
     setUserProfile((prev) => ({
       ...prev,
@@ -413,21 +481,30 @@ export default function App() {
     setTheme(STAGE_THEMES[0] || THEMES[0]);
     setCurrentStepIndex(1);
     setTimeRemaining(getInitialTimeForStage(0));
-  }, [getInitialTimeForStage]);
+    triggerFeedback(INTRO_WELCOME_MESSAGE, 'warning', 4500);
+  }, [getInitialTimeForStage, triggerFeedback]);
 
-  // Resume game handler
+  // Resume game handler (returns to intro tutorial first if it was never completed)
   const handleResumeGame = useCallback(() => {
     setIsMenuOpen(false);
-    const lastUncompleted = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find(
-      (idx) => !userProfile.completedStages.includes(idx)
-    );
-    const targetIdx = lastUncompleted !== undefined ? lastUncompleted : 0;
+    let targetIdx = 1;
+    if (!userProfile.introCompleted) {
+      targetIdx = 0;
+    } else {
+      const lastUncompleted = Array.from({ length: TOTAL_REAL_STAGES }, (_, i) => i + 1).find(
+        (idx) => !userProfile.completedStages.includes(idx)
+      );
+      targetIdx = lastUncompleted !== undefined ? lastUncompleted : 1;
+    }
     setCurrentSentenceIdx(targetIdx);
     setCurrentSentence(getRandomSentenceForStage(targetIdx));
-    setTheme(STAGE_THEMES[targetIdx % STAGE_THEMES.length] || THEMES[0]);
+    setTheme(STAGE_THEMES[targetIdx] || THEMES[0]);
     setCurrentStepIndex(1);
     setTimeRemaining(getInitialTimeForStage(targetIdx));
-  }, [userProfile.completedStages, getInitialTimeForStage]);
+    if (targetIdx === 0) {
+      triggerFeedback(INTRO_WELCOME_MESSAGE, 'warning', 4500);
+    }
+  }, [userProfile.introCompleted, userProfile.completedStages, getInitialTimeForStage, triggerFeedback]);
 
   // Update profile from settings
   const handleUpdateProfile = useCallback((name: string, className: string, avatarId: string) => {
@@ -445,14 +522,19 @@ export default function App() {
       stageScores: {},
       highestStreak: 0,
       unlockedMedalIds: [],
+      introCompleted: userProfile.introCompleted,
     };
     setUserProfile(freshProfile);
     setScore(0);
     setStreak(0);
-    setCurrentSentenceIdx(0);
+    const restartIdx = userProfile.introCompleted ? 1 : 0;
+    setCurrentSentenceIdx(restartIdx);
+    setCurrentSentence(getRandomSentenceForStage(restartIdx));
+    setTheme(STAGE_THEMES[restartIdx] || THEMES[0]);
     setCurrentStepIndex(1);
+    setTimeRemaining(getInitialTimeForStage(restartIdx));
     triggerFeedback('تمام پیشرفت‌ها بازنشانی شدند.', 'warning');
-  }, [userProfile.name, userProfile.avatarId, triggerFeedback]);
+  }, [userProfile.name, userProfile.avatarId, userProfile.introCompleted, getInitialTimeForStage, triggerFeedback]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -507,7 +589,7 @@ export default function App() {
     <div
       className="relative w-screen h-screen overflow-hidden bg-[#030712] select-none text-gray-100 font-sans"
       data-testid="transformer-game-root"
-      data-stage={currentSentenceIdx + 1}
+      data-stage={currentSentenceIdx === 0 ? 'intro' : currentSentenceIdx}
       data-step={currentStepIndex}
     >
       {/* 3D Neural Network Game Canvas */}

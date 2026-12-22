@@ -1,5 +1,12 @@
 import { useState, useEffect } from 'react';
-import { PRESET_SENTENCES, AVATAR_OPTIONS, EITAA_SUPPORT_URL } from '../utils/constants.ts';
+import {
+  PRESET_SENTENCES,
+  AVATAR_OPTIONS,
+  EITAA_SUPPORT_URL,
+  STAGE_TITLES,
+  TOTAL_REAL_STAGES,
+  INTRO_STAGE_TITLE,
+} from '../utils/constants.ts';
 import {
   NetworkGraph,
   UserProfile,
@@ -27,6 +34,7 @@ import {
   CheckCircle2,
   HelpCircle,
   Timer,
+  GraduationCap,
 } from 'lucide-react';
 
 interface InGameHUDProps {
@@ -125,21 +133,40 @@ export function InGameHUD({
 
           {/* Top Line: Stage Selector, Grade /20, XP, Fullscreen */}
           <div className="flex items-center justify-between border-b border-cyan-500/25 pb-1.5 mb-1.5 gap-1.5">
-            {/* Stage Selector Dropdown */}
+            {/* Stage Selector Dropdown (spoiler-free: shows titles only, never the sentence words) */}
             <div className="relative">
               <button
                 onClick={() => setIsSentenceMenuOpen(!isSentenceMenuOpen)}
                 className="flex items-center gap-1.5 bg-slate-900/90 text-cyan-300 border border-cyan-500/40 rounded-xl px-2 py-1 text-xs font-bold hover:border-cyan-300 transition active:scale-95"
                 aria-label="انتخاب مرحله"
               >
-                <span>مرحله {currentSentenceIdx + 1} از {PRESET_SENTENCES.length}</span>
+                <span>
+                  {currentSentenceIdx === 0
+                    ? `🎓 ${INTRO_STAGE_TITLE}`
+                    : `مرحله ${currentSentenceIdx} از ${TOTAL_REAL_STAGES}`}
+                </span>
                 <ChevronDown className="w-3.5 h-3.5 text-cyan-400" />
               </button>
 
               {/* Dropdown Menu */}
               {isSentenceMenuOpen && (
                 <div className="absolute top-full right-0 mt-1.5 w-72 max-h-60 overflow-y-auto bg-slate-950/95 border border-cyan-400/50 rounded-xl shadow-2xl p-1.5 z-50 divide-y divide-cyan-500/10">
-                  {PRESET_SENTENCES.map((sent, idx) => {
+                  <button
+                    onClick={() => {
+                      onSelectSentence(0);
+                      setIsSentenceMenuOpen(false);
+                    }}
+                    className={`w-full text-right p-2 text-xs rounded-lg transition flex items-start gap-1.5 ${
+                      currentSentenceIdx === 0
+                        ? 'bg-cyan-500/20 text-cyan-200 font-bold border border-cyan-500/40'
+                        : 'text-gray-300 hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="mono-font text-cyan-400 text-[10px] mt-0.5">🎓</span>
+                    <span className="leading-snug truncate">{INTRO_STAGE_TITLE} (مرحله صفر)</span>
+                  </button>
+                  {STAGE_TITLES.map((title, i) => {
+                    const idx = i + 1;
                     const isDone = userProfile.completedStages.includes(idx);
                     return (
                       <button
@@ -155,9 +182,9 @@ export function InGameHUD({
                         }`}
                       >
                         <span className="mono-font text-cyan-400 text-[10px] mt-0.5">
-                          {isDone ? '✓' : `${idx + 1}.`}
+                          {isDone ? '✓' : `${idx}.`}
                         </span>
-                        <span className="leading-snug truncate">{sent}</span>
+                        <span className="leading-snug truncate">مرحله {idx}: {title}</span>
                       </button>
                     );
                   })}
@@ -293,6 +320,11 @@ export function InGameHUD({
             )}
             <span>{feedbackText}</span>
           </div>
+        ) : currentSentenceIdx === 0 ? (
+          <div className="bg-slate-950/70 backdrop-blur-md p-1.5 rounded-xl border border-violet-500/40 text-[11px] text-violet-200 text-center font-semibold shadow-lg flex items-center justify-center gap-1.5">
+            <GraduationCap className="w-4 h-4 text-violet-300 shrink-0 animate-bounce" />
+            <span>مرحله صفر (آموزش): روی نورون درخشانی که کلمه درست است ضربه بزن!</span>
+          </div>
         ) : (
           <div className="bg-slate-950/70 backdrop-blur-md p-1.5 rounded-xl border border-cyan-500/30 text-[11px] text-cyan-200 text-center font-semibold shadow-lg flex items-center justify-center gap-1.5">
             <span className="text-amber-400">🎯 چالش هوش مصنوعی:</span>
@@ -305,12 +337,25 @@ export function InGameHUD({
       {isStageCompleted && (
         <div className="pointer-events-auto max-w-md mx-auto w-full hud-panel p-4 rounded-2xl border-2 border-emerald-400 shadow-2xl animate-in zoom-in-95 duration-300 text-center space-y-2.5 my-auto">
           <div className="text-3xl animate-bounce">🎉 🏆 🎉</div>
-          <h3 className="text-base sm:text-lg font-bold text-emerald-300">
-            آفرین {userProfile.name}! این جمله حکمت‌آمیز کامل شد!
-          </h3>
-          <p className="text-xs sm:text-sm text-gray-200 bg-slate-950/80 p-2.5 rounded-xl border border-emerald-500/30 leading-relaxed font-medium">
-            «{rawSentence}»
-          </p>
+          {currentSentenceIdx === 0 ? (
+            <>
+              <h3 className="text-base sm:text-lg font-bold text-emerald-300">
+                آفرین {userProfile.name}! آموزش بازی را کامل یاد گرفتی!
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-200 bg-slate-950/80 p-2.5 rounded-xl border border-emerald-500/30 leading-relaxed font-medium">
+                حالا می‌دانی چطور شبکه عصبی، توکن به توکن جمله می‌سازد. آماده‌ای اولین جمله واقعی را کامل کنی؟
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-base sm:text-lg font-bold text-emerald-300">
+                آفرین {userProfile.name}! این جمله حکمت‌آمیز کامل شد!
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-200 bg-slate-950/80 p-2.5 rounded-xl border border-emerald-500/30 leading-relaxed font-medium">
+                «{rawSentence}»
+              </p>
+            </>
+          )}
           <div className="flex items-center justify-center gap-2 pt-1">
             <HoldToConfirmButton
               onConfirm={onResetStage}
@@ -324,7 +369,7 @@ export function InGameHUD({
               onClick={onNextStage}
               className="px-5 py-2 bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 rounded-xl text-xs font-bold shadow-lg shadow-emerald-400/30 flex items-center gap-1.5 transition active:scale-95"
             >
-              <span>مرحله بعدی (+۲ نمره)</span>
+              <span>{currentSentenceIdx === 0 ? 'شروع مرحله ۱ 🚀' : 'مرحله بعدی (+۲ نمره)'}</span>
               <SkipForward className="w-3.5 h-3.5 fill-current" />
             </button>
           </div>

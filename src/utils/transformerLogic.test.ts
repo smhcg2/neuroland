@@ -18,7 +18,7 @@ test('tokenizeSentence handles Persian sentences with punctuation marks cleanly'
   assert.equal(tokens[1], 'شب');
   assert.equal(tokens[tokens.length - 1], 'است');
 
-  const presetTokens = tokenizeSentence(PRESET_SENTENCES[0]);
+  const presetTokens = tokenizeSentence(PRESET_SENTENCES[1]);
   assert.equal(presetTokens[0], 'امید');
   assert.ok(presetTokens.length > 2);
 });
